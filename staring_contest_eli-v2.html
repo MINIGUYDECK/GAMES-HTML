@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE STARE // ELI v2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body, html { width: 100%; height: 100%; overflow: hidden; background: #040406; font-family: 'Courier New', Courier, monospace; color: #e8e8ec; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at center, transparent 48%, rgba(0,0,0,0.88) 100%);
+    z-index: 2;
+  }
+  #dry-eye-overlay {
+    position: fixed; inset: 0; pointer-events: none;
+    box-shadow: inset 0 0 0px rgba(255, 30, 30, 0);
+    backdrop-filter: blur(0px);
+    z-index: 3;
+  }
+  #eyelid-top, #eyelid-bottom {
+    position: fixed; left: 0; width: 100%; height: 0%;
+    background: #020203; z-index: 12; pointer-events: none;
+    transition: height 0.04s linear;
+  }
+  #eyelid-top { top: 0; border-bottom: 4px solid #1c0808; }
+  #eyelid-bottom { bottom: 0; border-top: 4px solid #1c0808; }
+
+  #hud {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 28px 34px;
+  }
+  .top-bar { display: flex; justify-content: space-between; align-items: flex-start; opacity: 0.85; }
+  .timer { font-size: 2.2rem; font-weight: bold; letter-spacing: 3px; text-shadow: 0 2px 12px rgba(0,0,0,0.95); }
+  .fps-tag { font-size: 0.7rem; color: #64748b; letter-spacing: 1px; margin-top: 4px; }
+  .status { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 2px; color: #94a3b8; text-align: right; line-height: 1.5; }
+
+  /* 10-Second Escalating Challenge Box */
+  #challenge-box {
+    position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 12, 18, 0.82); border: 1px solid rgba(255, 255, 255, 0.35);
+    padding: 16px 28px; text-align: center; z-index: 8; display: none;
+    backdrop-filter: blur(6px); box-shadow: 0 10px 35px rgba(0,0,0,0.85);
+    min-width: 340px;
+  }
+  #challenge-title { font-size: 0.72rem; letter-spacing: 3px; color: #f87171; text-transform: uppercase; margin-bottom: 6px; }
+  #challenge-prompt { font-size: 1.25rem; font-weight: bold; letter-spacing: 2px; color: #fff; margin-bottom: 10px; }
+  #challenge-timer-bar { width: 100%; height: 3px; background: rgba(255,255,255,0.15); }
+  #challenge-timer-fill { width: 100%; height: 100%; background: #f87171; }
+
+  #subtitle {
+    text-align: center; font-size: 1.15rem; font-style: italic; color: #ffffff;
+    text-shadow: 0 2px 14px rgba(0,0,0,1); opacity: 0; transition: opacity 0.35s;
+    margin-bottom: 16px; letter-spacing: 1px;
+  }
+
+  .bottom-bar { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .moisture-label { font-size: 0.7rem; letter-spacing: 2px; color: #94a3b8; text-transform: uppercase; }
+  .moisture-container { width: 340px; height: 5px; background: rgba(255,255,255,0.15); border-radius: 2px; overflow: hidden; }
+  #moisture-bar { width: 100%; height: 100%; background: #a8dadc; }
+  .controls-hint { font-size: 0.75rem; letter-spacing: 2px; opacity: 0.65; text-transform: uppercase; text-align: center; }
+
+  #menu {
+    position: fixed; inset: 0; background: rgba(4, 5, 8, 0.93); z-index: 20;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; padding: 20px; backdrop-filter: blur(10px);
+  }
+  h1 { font-size: 3.6rem; letter-spacing: 14px; margin-bottom: 12px; font-weight: 300; color: #fff; }
+  p.desc { max-width: 560px; line-height: 1.65; color: #a1a1aa; margin-bottom: 30px; font-size: 0.94rem; }
+  .btn-group { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.45);
+    padding: 15px 32px; font-family: inherit; font-size: 0.9rem; letter-spacing: 3px;
+    cursor: pointer; text-transform: uppercase; transition: all 0.2s;
+  }
+  button:hover { background: #fff; color: #000; border-color: #fff; box-shadow: 0 0 28px rgba(255,255,255,0.35); }
+  #webcam-preview {
+    position: fixed; bottom: 20px; right: 20px; width: 140px; height: 105px;
+    border: 1px solid rgba(255,255,255,0.2); opacity: 0.35; z-index: 6;
+    transform: scaleX(-1); display: none; object-fit: cover; filter: grayscale(100%) contrast(140%);
+  }
+</style>
+</head>
+<body>
+
+<div id="vignette"></div>
+<div id="dry-eye-overlay"></div>
+<div id="eyelid-top"></div>
+<div id="eyelid-bottom"></div>
+<video id="webcam-preview" autoplay playsinline muted></video>
+
+<div id="challenge-box">
+  <div id="challenge-title">OCULAR STRAIN SURGE // WAVE 1</div>
+  <div id="challenge-prompt">PRESS [E] TO FIGHT EYELID SPASM</div>
+  <div id="challenge-timer-bar"><div id="challenge-timer-fill"></div></div>
+</div>
+
+<div id="hud">
+  <div class="top-bar">
+    <div>
+      <div class="timer" id="timer">00:00.00</div>
+      <div class="fps-tag" id="fps-counter">60 FPS // ULTRA-SMOOTH</div>
+    </div>
+    <div class="status" id="status-text">OPPONENT: ELI<br>STAGE: 1 // CALM</div>
+  </div>
+  <div id="subtitle">"Don't look away."</div>
+  <div class="bottom-bar">
+    <div class="moisture-label" id="moisture-label">TEAR FILM STABILITY: 100%</div>
+    <div class="moisture-container"><div id="moisture-bar"></div></div>
+    <div class="controls-hint" id="hint-text">HOLD [SPACE] OR [MOUSE] TO KEEP EYES OPEN • COMPLETE 10s CHALLENGES</div>
+  </div>
+</div>
+
+<div id="menu">
+  <h1 id="menu-title">ELI</h1>
+  <p class="desc" id="menu-desc">
+    Sit across from Eli in hyper-realistic detail. Hold <b>SPACEBAR</b> or <b>LEFT CLICK</b> (or use <b>WEBCAM</b>) to keep your eyelids open.<br><br>
+    <b>EVERY 10 SECONDS</b>, your eyes will spasm, dry out, and blur—triggering escalating reflex challenges you must pass without releasing your hold.
+  </p>
+  <div class="btn-group">
+    <button id="btn-keyboard">Play (Keyboard / Mouse)</button>
+    <button id="btn-webcam">Play (Webcam Eye-Track)</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.createElement('canvas');
+document.body.appendChild(canvas);
+const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }) || canvas.getContext('webgl');
+
+const vsSource = `
+attribute vec2 a_pos;
+void main() {
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+// High-FPS Photorealistic Raymarching Shader with Textured Hair Strands, Eyelashes, Subsurface Skin & Wet Cornea
+const fsSource = `
+precision highp float;
+uniform vec2 u_res;
+uniform float u_time;
+uniform float u_stress;
+uniform float u_zoom;
+uniform vec2 u_saccade;
+uniform float u_eliBlink;
+uniform float u_flash;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float hash3(vec3 p) {
+  return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+float noise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x),
+        mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
+        mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// Fast 3-octave FBM for silky-smooth high framerate
+float fbm(vec3 p) {
+  float v = 0.5 * noise3(p);
+  p *= 2.04;
+  v += 0.25 * noise3(p);
+  p *= 2.03;
+  v += 0.125 * noise3(p);
+  return v;
+}
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+float smax(float a, float b, float k) {
+  return -smin(-a, -b, k);
+}
+
+float sdEllipsoid(vec3 p, vec3 r) {
+  float k0 = length(p / r);
+  float k1 = length(p / (r * r));
+  return k0 * (k0 - 1.0) / k1;
+}
+
+float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+  vec3 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+
+// Material IDs: 1 = Skin, 2 = Eyeball, 3 = Scalp Hair / Brows / Lashes, 4 = Shirt
+vec2 mapScene(vec3 p) {
+  // Organic breathing & micro-sway
+  p.y -= sin(u_time * 1.45) * 0.012;
+  float sway = sin(u_time * 0.6) * 0.024;
+  float cs = cos(sway), sn = sin(sway);
+  p.xz = mat2(cs, -sn, sn, cs) * p.xz;
+
+  vec3 q = p;
+  q.x = abs(q.x);
+
+  // Cranium, Cheekbones & Jaw
+  float cranium = sdEllipsoid(p - vec3(0.0, 0.18, -0.08), vec3(0.75, 0.93, 0.85));
+  float jaw = sdEllipsoid(p - vec3(0.0, -0.36, 0.06), vec3(0.55, 0.67, 0.67));
+  float chin = sdEllipsoid(p - vec3(0.0, -0.82, 0.44), vec3(0.23, 0.17, 0.23));
+  float head = smin(cranium, jaw, 0.28);
+  head = smin(head, chin, 0.18);
+
+  float cheek = sdEllipsoid(q - vec3(0.42, -0.06, 0.46), vec3(0.23, 0.21, 0.25));
+  head = smin(head, cheek, 0.18);
+
+  // Expressive Brow Bone
+  float browY = 0.25 - u_stress * 0.025;
+  float brow = sdCapsule(q, vec3(0.06, 0.24, 0.72), vec3(0.48, browY + 0.02, 0.56), 0.082);
+  head = smin(head, brow, 0.12);
+
+  // Eye Sockets
+  vec3 eyePos = vec3(0.31, 0.11, 0.62);
+  float socket = sdEllipsoid(q - eyePos - vec3(0.0, 0.0, 0.08), vec3(0.21, 0.145, 0.22));
+  head = smax(head, -socket, 0.08);
+
+  // Nose
+  float noseBridge = sdCapsule(p, vec3(0.0, 0.22, 0.75), vec3(0.0, -0.14, 0.94), 0.074);
+  float noseTip = sdEllipsoid(p - vec3(0.0, -0.17, 0.95), vec3(0.094, 0.078, 0.108));
+  float nostril = sdEllipsoid(q - vec3(0.094, -0.21, 0.86), vec3(0.064, 0.054, 0.074));
+  float nose = smin(smin(noseBridge, noseTip, 0.08), nostril, 0.05);
+  head = smin(head, nose, 0.08);
+
+  // Lips & Mouth Crease
+  float upperLip = sdCapsule(p, vec3(-0.18, -0.43, 0.74), vec3(0.18, -0.43, 0.74), 0.047);
+  float lowerLip = sdCapsule(p, vec3(-0.16, -0.50, 0.73), vec3(0.16, -0.50, 0.73), 0.051);
+  head = smin(head, smin(upperLip, lowerLip, 0.03), 0.06);
+  float mouthCrease = sdCapsule(p, vec3(-0.21, -0.465, 0.77), vec3(0.21, -0.465, 0.77), 0.013);
+  head = smax(head, -mouthCrease, 0.02);
+
+  // Ears & Neck
+  float ear = sdEllipsoid(q - vec3(0.75, 0.04, -0.08), vec3(0.075, 0.23, 0.14));
+  head = smin(head, ear, 0.06);
+  float neck = sdCapsule(p, vec3(0.0, -0.6, -0.12), vec3(0.0, -1.6, -0.16), 0.36);
+  head = smin(head, neck, 0.18);
+
+  // Eyeballs & Eyelids
+  float eyeRadius = 0.155;
+  float eyeball = length(q - eyePos) - eyeRadius;
+
+  float blinkGap = mix(0.094, -0.01, u_eliBlink);
+  vec3 lidP = q - eyePos;
+  float upperLid = max(length(lidP) - (eyeRadius + 0.016), -(lidP.y - blinkGap + lidP.x * lidP.x * 0.45));
+  float lowerLid = max(length(lidP) - (eyeRadius + 0.015), (lidP.y + blinkGap * 0.85 - lidP.x * lidP.x * 0.35));
+  head = smin(head, min(upperLid, lowerLid), 0.015);
+
+  // Micro skin pores (only computed near face for performance)
+  if (p.z > 0.1 && p.y > -1.0) {
+    head += (fbm(p * 46.0) - 0.5) * 0.004;
+  }
+
+  // --- REALISTIC SCULPTED HAIR (Textured Layered Crop, Sideburns, Eyebrows & Eyelashes) ---
+  // Main hair cap wrapping crown, temples, and back of head
+  float hairCap = sdEllipsoid(p - vec3(0.0, 0.34, -0.16), vec3(0.81, 0.88, 0.91));
+  // Textured front hairline cutout so forehead is clean and natural
+  float hairlineWave = sin(p.x * 11.0) * 0.025 + fbm(p * 18.0) * 0.055;
+  float foreheadCut = p.z - (0.56 - (p.y - 0.58) * 0.55 + hairlineWave);
+  float bottomCut = -(p.y + 0.22 - p.z * 0.35);
+  float scalpHair = smax(hairCap, foreheadCut, 0.06);
+  scalpHair = smax(scalpHair, bottomCut, 0.08);
+
+  // Sideburns tapering down in front of ears
+  float sideburn = sdCapsule(q, vec3(0.71, 0.22, 0.14), vec3(0.72, -0.06, 0.16), 0.048);
+  scalpHair = smin(scalpHair, sideburn, 0.05);
+
+  // Textured hair lock waves & individual strand ridges
+  if (scalpHair < 0.08) {
+    float waveFlow = sin(p.x * 24.0 + fbm(p * 12.0) * 5.0) * 0.014;
+    float fineStrands = (fbm(vec3(p.x * 65.0, p.y * 28.0, p.z * 65.0)) - 0.5) * 0.018;
+    scalpHair += waveFlow + fineStrands;
+  }
+
+  // Thick Eyebrows
+  float browHair = sdCapsule(q, vec3(0.08, 0.25, 0.77), vec3(0.46, browY + 0.03, 0.62), 0.031);
+  browHair += (fbm(p * 85.0) - 0.5) * 0.012;
+
+  // Upper Eyelash Fringe
+  float lashArc = abs(length(lidP.xy - vec2(0.0, -0.02)) - 0.155);
+  float upperLash = max(lashArc - 0.012, abs(lidP.z - 0.115) - 0.025);
+  upperLash = max(upperLash, -(lidP.y - 0.04));
+
+  float hairTotal = min(min(scalpHair, browHair), upperLash);
+
+  // Shirt
+  float shirt = sdEllipsoid(p - vec3(0.0, -1.95, -0.15), vec3(1.45, 0.75, 0.72));
+
+  vec2 res = vec2(head, 1.0);
+  if (eyeball < res.x) res = vec2(eyeball, 2.0);
+  if (hairTotal < res.x) res = vec2(hairTotal, 3.0);
+  if (shirt < res.x) res = vec2(shirt, 4.0);
+  return res;
+}
+
+vec3 calcNormal(vec3 p) {
+  vec2 e = vec2(0.0014, 0.0);
+  return normalize(vec3(
+    mapScene(p + e.xyy).x - mapScene(p - e.xyy).x,
+    mapScene(p + e.yxy).x - mapScene(p - e.yxy).x,
+    mapScene(p + e.yyx).x - mapScene(p - e.yyx).x
+  ));
+}
+
+vec3 shadeEye(vec3 p, vec3 n, vec3 viewDir, vec3 keyDir, vec3 rimDir) {
+  vec3 eyeCenter = vec3(sign(p.x) * 0.31, 0.11, 0.62);
+  vec3 local = normalize(p - eyeCenter);
+  local.xy -= u_saccade;
+  local = normalize(local);
+
+  float r = length(local.xy);
+  float angle = atan(local.y, local.x);
+
+  float veinNoise = abs(fbm(vec3(angle * 4.5, r * 14.0, 1.0)) - 0.5);
+  float veins = smoothstep(0.035, 0.0, veinNoise) * smoothstep(0.32, 0.75, r);
+  vec3 sclera = mix(vec3(0.92, 0.89, 0.87), vec3(0.76, 0.18, 0.16), veins * (0.45 + u_stress * 0.45));
+  sclera *= smoothstep(0.98, 0.62, r);
+
+  float irisRadius = 0.43;
+  float pupilRadius = 0.155 - u_stress * 0.025;
+  vec3 col = sclera;
+
+  if (r < irisRadius) {
+    float normR = r / irisRadius;
+    float fibers = fbm(vec3(cos(angle) * 18.0, sin(angle) * 18.0, normR * 6.0));
+    float collarette = smoothstep(0.35, 0.48, normR) * smoothstep(0.68, 0.48, normR);
+    vec3 irisOuter = vec3(0.14, 0.27, 0.33);
+    vec3 irisInner = vec3(0.38, 0.26, 0.14);
+    vec3 irisCol = mix(irisInner, irisOuter, smoothstep(0.25, 0.85, normR));
+    irisCol += (fibers - 0.5) * 0.19 + collarette * vec3(0.12, 0.14, 0.12);
+    irisCol *= smoothstep(1.0, 0.84, normR);
+    irisCol = mix(vec3(0.01, 0.01, 0.015), irisCol, smoothstep(pupilRadius - 0.015, pupilRadius + 0.015, r));
+    col = mix(col, irisCol, smoothstep(irisRadius, irisRadius - 0.018, r));
+  }
+
+  float diff = max(dot(n, keyDir), 0.0) * 0.85 + 0.2;
+  vec3 halfVec = normalize(keyDir + viewDir);
+  float spec = pow(max(dot(n, halfVec), 0.0), 220.0) * 2.5;
+  vec3 halfRim = normalize(rimDir + viewDir);
+  float rimSpec = pow(max(dot(n, halfRim), 0.0), 140.0) * 0.9;
+
+  return col * diff + vec3(1.0, 0.97, 0.94) * spec + vec3(0.55, 0.78, 0.95) * rimSpec;
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res.xy) / u_res.y;
+
+  vec3 ro = vec3(0.0, 0.08, 2.72 - u_zoom);
+  vec3 rd = normalize(vec3(uv, -1.45));
+
+  float t = 0.0;
+  float matID = 0.0;
+  for (int i = 0; i < 68; i++) {
+    vec3 p = ro + rd * t;
+    vec2 h = mapScene(p);
+    if (h.x < 0.0016) {
+      matID = h.y;
+      break;
+    }
+    t += h.x;
+    if (t > 5.5) break;
+  }
+
+  vec3 bg = mix(vec3(0.02, 0.024, 0.032), vec3(0.06, 0.075, 0.095), smoothstep(0.8, -0.3, length(uv)));
+  vec3 col = bg;
+
+  if (matID > 0.5) {
+    vec3 p = ro + rd * t;
+    vec3 n = calcNormal(p);
+    vec3 viewDir = normalize(ro - p);
+    vec3 keyDir = normalize(vec3(1.2, 1.4, 1.8));
+    vec3 rimDir = normalize(vec3(-1.8, 0.9, -1.1));
+
+    if (matID == 2.0) {
+      col = shadeEye(p, n, viewDir, keyDir, rimDir);
+    } else if (matID == 1.0) {
+      float poreTex = fbm(p * 55.0);
+      float mottle = fbm(p * 11.0);
+      vec3 baseSkin = mix(vec3(0.76, 0.53, 0.43), vec3(0.84, 0.62, 0.51), mottle);
+      float bloodZone = smoothstep(0.65, 0.1, length(p - vec3(0.0, -0.16, 0.88))) * 0.25
+                      + smoothstep(0.32, 0.04, length(p - vec3(0.0, -0.46, 0.75))) * 0.35;
+      baseSkin = mix(baseSkin, vec3(0.68, 0.28, 0.24), bloodZone);
+      float stubble = smoothstep(-0.15, -0.45, p.y) * smoothstep(0.15, 0.45, p.z) * (0.5 + 0.5 * noise3(p * 130.0));
+      baseSkin = mix(baseSkin, vec3(0.30, 0.26, 0.25), stubble * 0.26);
+
+      float wrapDiff = max(0.0, (dot(n, keyDir) + 0.45) / 1.45);
+      float sss = pow(clamp(1.0 - abs(dot(n, keyDir)), 0.0, 1.0), 2.0) * wrapDiff;
+      vec3 sssColor = vec3(0.88, 0.26, 0.16) * sss * 0.42;
+
+      vec3 halfVec = normalize(keyDir + viewDir);
+      float specBroad = pow(max(dot(n, halfVec), 0.0), 18.0) * (0.14 + u_stress * 0.08);
+      float specTight = pow(max(dot(n, halfVec), 0.0), 75.0) * (0.22 + poreTex * 0.15);
+      float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.2) * max(dot(n, rimDir) + 0.4, 0.0);
+
+      col = baseSkin * (wrapDiff * vec3(1.05, 0.96, 0.88) + vec3(0.08, 0.10, 0.14))
+          + sssColor
+          + vec3(1.0, 0.93, 0.88) * (specBroad + specTight)
+          + vec3(0.32, 0.52, 0.72) * rim * 0.75;
+    } else if (matID == 3.0) {
+      // Anisotropic Hair Strand Shading (Dark Espresso Brown with Silky Sheen)
+      float strandNoise = fbm(vec3(p.x * 80.0, p.y * 32.0, p.z * 80.0));
+      vec3 hairBase = mix(vec3(0.045, 0.032, 0.025), vec3(0.11, 0.075, 0.055), strandNoise);
+      float diff = max(dot(n, keyDir), 0.0) * 0.75 + 0.14;
+      vec3 halfVec = normalize(keyDir + viewDir);
+      // Kajiya-Kay style anisotropic hair specular highlight
+      float hairSpec = pow(max(dot(n, halfVec), 0.0), 38.0) * (0.22 + strandNoise * 0.18);
+      float hairRim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.8) * max(dot(n, rimDir) + 0.3, 0.0);
+      col = hairBase * diff + vec3(0.45, 0.35, 0.28) * hairSpec + vec3(0.32, 0.48, 0.68) * hairRim * 0.65;
+    } else {
+      float diff = max(dot(n, keyDir), 0.0) * 0.5 + 0.08;
+      float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.18;
+      col = vec3(0.06, 0.065, 0.075) * diff + vec3(0.25, 0.35, 0.48) * rim;
+    }
+
+    col = mix(col, bg, smoothstep(3.0, 5.2, t));
+  }
+
+  // Camera flash distraction effect during higher challenge waves
+  col += vec3(u_flash * 0.85);
+
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+  col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+const posLoc = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(posLoc);
+gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+const uRes = gl.getUniformLocation(prog, 'u_res');
+const uTime = gl.getUniformLocation(prog, 'u_time');
+const uStress = gl.getUniformLocation(prog, 'u_stress');
+const uZoom = gl.getUniformLocation(prog, 'u_zoom');
+const uSaccade = gl.getUniformLocation(prog, 'u_saccade');
+const uEliBlink = gl.getUniformLocation(prog, 'u_eliBlink');
+const uFlash = gl.getUniformLocation(prog, 'u_flash');
+
+// --- PROCEDURAL WEB AUDIO ENGINE ---
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.nextBeatTime = 0;
+    this.bpm = 65;
+    this.isPlaying = false;
+  }
+  init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 54;
+    gain.gain.value = 0.04;
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+  }
+  update(stress) {
+    if (!this.ctx || !this.isPlaying) return;
+    this.bpm = 65 + stress * 90;
+    const interval = 60 / this.bpm;
+    if (this.ctx.currentTime >= this.nextBeatTime) {
+      this.triggerHeartbeat(stress);
+      this.nextBeatTime = this.ctx.currentTime + interval;
+    }
+  }
+  triggerHeartbeat(stress) {
+    const t = this.ctx.currentTime;
+    const playThump = (offset, freq, vol) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + offset);
+      osc.frequency.exponentialRampToValueAtTime(24, t + offset + 0.14);
+      gain.gain.setValueAtTime(vol * (0.3 + stress * 0.7), t + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.16);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t + offset);
+      osc.stop(t + offset + 0.17);
+    };
+    playThump(0, 68, 0.45);
+    playThump(0.18, 55, 0.3);
+  }
+  triggerAlert() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320, t);
+    osc.frequency.exponentialRampToValueAtTime(640, t + 0.12);
+    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.19);
+  }
+}
+const sound = new SoundEngine();
+
+// --- GAMEPLAY & ESCALATING 10-SECOND CHALLENGES ---
+let gameState = 'MENU';
+let useWebcam = false;
+let startTime = 0;
+let elapsed = 0;
+let moisture = 100;
+let nextEliBlink = 75 + Math.random() * 20;
+let eliBlinkAmt = 0;
+let flashIntensity = 0;
+let saccadeCur = { x: 0, y: 0 };
+let saccadeTarget = { x: 0, y: 0 };
+let nextSaccade = 0;
+
+// Challenge state
+let nextChallengeTime = 10.0;
+let waveNumber = 0;
+let activeChallenge = null;
+
+const challengePool = ['SINGLE_KEY', 'MASH_KEY', 'SEQUENCE_KEYS', 'STARE_FLASH'];
+const possibleKeys = ['E', 'R', 'F', 'Q', 'W', 'A', 'S', 'D'];
+
+const taunts = [
+  "\"You're already watering.\"",
+  "\"I can do this all night.\"",
+  "\"Don't even think about blinking.\"",
+  "\"Your eyes are turning red.\"",
+  "\"Focus on me.\"",
+  "\"Just close them. It'll feel so good.\"",
+  "\"Fight the twitch. You can't.\""
+];
+let lastTauntIndex = -1;
+
+const menuEl = document.getElementById('menu');
+const menuTitle = document.getElementById('menu-title');
+const menuDesc = document.getElementById('menu-desc');
+const timerEl = document.getElementById('timer');
+const fpsEl = document.getElementById('fps-counter');
+const statusEl = document.getElementById('status-text');
+const moistureLabel = document.getElementById('moisture-label');
+const moistureBar = document.getElementById('moisture-bar');
+const dryOverlay = document.getElementById('dry-eye-overlay');
+const lidTop = document.getElementById('eyelid-top');
+const lidBottom = document.getElementById('eyelid-bottom');
+const subtitleEl = document.getElementById('subtitle');
+const hintEl = document.getElementById('hint-text');
+const videoEl = document.getElementById('webcam-preview');
+const challengeBox = document.getElementById('challenge-box');
+const challengeTitle = document.getElementById('challenge-title');
+const challengePrompt = document.getElementById('challenge-prompt');
+const challengeFill = document.getElementById('challenge-timer-fill');
+
+function spawnChallenge() {
+  waveNumber++;
+  sound.triggerAlert();
+  // Time window shrinks as waves get harder (from 4.2s down to 2.2s)
+  const duration = Math.max(2.2, 4.4 - waveNumber * 0.25);
+  const typeIndex = Math.min(waveNumber - 1, challengePool.length - 1);
+  // Early waves introduce mechanics in order, later waves randomize harder variants
+  const type = waveNumber <= 4
+    ? challengePool[typeIndex]
+    : challengePool[Math.floor(Math.random() * challengePool.length)];
+
+  challengeBox.style.display = 'block';
+  challengeTitle.textContent = `OCULAR STRAIN SURGE // WAVE ${waveNumber}`;
+
+  if (type === 'SINGLE_KEY') {
+    const key = possibleKeys[Math.floor(Math.random() * possibleKeys.length)];
+    activeChallenge = { type, key, timeLeft: duration, maxTime: duration };
+    challengePrompt.innerHTML = `EYELID SPASM! PRESS <span style="color:#f87171">[${key}]</span> NOW`;
+  } else if (type === 'MASH_KEY') {
+    const key = possibleKeys[Math.floor(Math.random() * possibleKeys.length)];
+    const targetCount = 4 + Math.min(waveNumber * 2, 12);
+    activeChallenge = { type, key, count: 0, target: targetCount, timeLeft: duration, maxTime: duration };
+    challengePrompt.innerHTML = `SEVERE DRYNESS! MASH <span style="color:#f87171">[${key}]</span> (0/${targetCount})`;
+  } else if (type === 'SEQUENCE_KEYS') {
+    const seqLen = Math.min(3 + Math.floor(waveNumber / 2), 6);
+    const seq = [];
+    for (let i = 0; i < seqLen; i++) {
+      seq.push(possibleKeys[Math.floor(Math.random() * possibleKeys.length)]);
+    }
+    activeChallenge = { type, seq, index: 0, timeLeft: duration + 0.6, maxTime: duration + 0.6 };
+    renderSequencePrompt();
+  } else if (type === 'STARE_FLASH') {
+    flashIntensity = 1.0;
+    const key = possibleKeys[Math.floor(Math.random() * possibleKeys.length)];
+    activeChallenge = { type, key, timeLeft: duration, maxTime: duration };
+    challengePrompt.innerHTML = `BLINDING GLARE! RESIST & PRESS <span style="color:#f87171">[${key}]</span>`;
+  }
+}
+
+function renderSequencePrompt() {
+  if (!activeChallenge || activeChallenge.type !== 'SEQUENCE_KEYS') return;
+  const formatted = activeChallenge.seq.map((k, idx) => {
+    if (idx < activeChallenge.index) return `<span style="color:#4ade80">[${k}]</span>`;
+    if (idx === activeChallenge.index) return `<span style="color:#f87171;text-decoration:underline">[${k}]</span>`;
+    return `<span style="color:#94a3b8">[${k}]</span>`;
+  }).join(' ');
+  challengePrompt.innerHTML = `NERVE TREMOR! TYPE: ${formatted}`;
+}
+
+function completeChallenge() {
+  activeChallenge = null;
+  challengeBox.style.display = 'none';
+  // Reward: restore partial tear film stability so player can survive deeper waves
+  moisture = Math.min(100, moisture + 18);
+  nextChallengeTime = elapsed + 10.0;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') e.preventDefault();
+  if (gameState !== 'PLAYING' || !activeChallenge) return;
+
+  const pressed = e.key.toUpperCase();
+  if (activeChallenge.type === 'SINGLE_KEY' || activeChallenge.type === 'STARE_FLASH') {
+    if (pressed === activeChallenge.key) {
+      completeChallenge();
+    }
+  } else if (activeChallenge.type === 'MASH_KEY') {
+    if (pressed === activeChallenge.key) {
+      activeChallenge.count++;
+      challengePrompt.innerHTML = `SEVERE DRYNESS! MASH <span style="color:#f87171">[${activeChallenge.key}]</span> (${activeChallenge.count}/${activeChallenge.target})`;
+      if (activeChallenge.count >= activeChallenge.target) {
+        completeChallenge();
+      }
+    }
+  } else if (activeChallenge.type === 'SEQUENCE_KEYS') {
+    if (pressed === activeChallenge.seq[activeChallenge.index]) {
+      activeChallenge.index++;
+      renderSequencePrompt();
+      if (activeChallenge.index >= activeChallenge.seq.length) {
+        completeChallenge();
+      }
+    }
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && gameState === 'PLAYING' && !useWebcam) {
+    triggerPlayerBlink("YOU RELEASED SPACE AND BLINKED.");
+  }
+});
+window.addEventListener('mouseup', () => {
+  if (gameState === 'PLAYING' && !useWebcam) {
+    triggerPlayerBlink("YOU RELEASED CLICK AND BLINKED.");
+  }
+});
+
+// Webcam Blink/Movement Tracking
+let prevFrameData = null;
+const trackCanvas = document.createElement('canvas');
+trackCanvas.width = 64; trackCanvas.height = 48;
+const trackCtx = trackCanvas.getContext('2d', { willReadFrequently: true });
+
+async function startWebcamMode() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } });
+    videoEl.srcObject = stream;
+    videoEl.style.display = 'block';
+    useWebcam = true;
+    hintEl.textContent = "WEBCAM ACTIVE • KEEP EYES OPEN & COMPLETE 10s KEY CHALLENGES";
+    startGame();
+  } catch (err) {
+    alert("Webcam unavailable or denied. Switching to Keyboard/Mouse mode.");
+    useWebcam = false;
+    startGame();
+  }
+}
+
+function processWebcam() {
+  if (!useWebcam || videoEl.readyState < 2) return;
+  trackCtx.drawImage(videoEl, 0, 0, 64, 48);
+  const frame = trackCtx.getImageData(16, 12, 32, 20).data;
+  if (prevFrameData && elapsed > 1.2) {
+    let diff = 0;
+    for (let i = 0; i < frame.length; i += 4) {
+      diff += Math.abs(frame[i] - prevFrameData[i]);
+    }
+    const avgDiff = diff / (frame.length / 4);
+    if (avgDiff > 16.5) {
+      triggerPlayerBlink("WEBCAM DETECTED A BLINK / MOVEMENT.");
+    }
+  }
+  prevFrameData = new Uint8ClampedArray(frame);
+}
+
+function startGame() {
+  sound.init();
+  sound.isPlaying = true;
+  menuEl.style.display = 'none';
+  challengeBox.style.display = 'none';
+  gameState = 'PLAYING';
+  startTime = performance.now();
+  elapsed = 0;
+  moisture = 100;
+  eliBlinkAmt = 0;
+  flashIntensity = 0;
+  prevFrameData = null;
+  activeChallenge = null;
+  nextChallengeTime = 10.0;
+  waveNumber = 0;
+  lidTop.style.height = '0%';
+  lidBottom.style.height = '0%';
+  nextEliBlink = 75 + Math.random() * 20;
+}
+
+function triggerPlayerBlink(reason) {
+  if (gameState !== 'PLAYING') return;
+  gameState = 'GAMEOVER';
+  sound.isPlaying = false;
+  activeChallenge = null;
+  challengeBox.style.display = 'none';
+  lidTop.style.height = '52%';
+  lidBottom.style.height = '52%';
+
+  setTimeout(() => {
+    menuTitle.textContent = "YOU LOST";
+    menuDesc.innerHTML = `<b>${reason}</b><br><br>You survived <b>${elapsed.toFixed(2)} seconds</b> (Wave ${waveNumber}) against Eli.`;
+    menuEl.style.display = 'flex';
+  }, 420);
+}
+
+function triggerPlayerWin() {
+  gameState = 'GAMEOVER';
+  sound.isPlaying = false;
+  activeChallenge = null;
+  challengeBox.style.display = 'none';
+  eliBlinkAmt = 1.0;
+  setTimeout(() => {
+    menuTitle.textContent = "ELI BLINKED";
+    menuDesc.innerHTML = `<b>LEGENDARY FOCUS.</b><br><br>Eli finally broke after <b>${elapsed.toFixed(2)} seconds</b> and ${waveNumber} ocular strain waves!`;
+    menuEl.style.display = 'flex';
+  }, 300);
+}
+
+document.getElementById('btn-keyboard').addEventListener('click', () => {
+  useWebcam = false;
+  videoEl.style.display = 'none';
+  hintEl.textContent = "HOLD [SPACE] OR [MOUSE] TO KEEP EYES OPEN • PASS 10s REFLEX CHALLENGES";
+  startGame();
+});
+document.getElementById('btn-webcam').addEventListener('click', startWebcamMode);
+
+// Dynamic Resolution Scaling for Ultra-Smooth High Framerate (60-120+ FPS)
+let renderScale = Math.min(window.devicePixelRatio || 1, 1.25);
+function resize() {
+  canvas.width = Math.floor(window.innerWidth * renderScale);
+  canvas.height = Math.floor(window.innerHeight * renderScale);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let lastFrameTime = performance.now();
+let frameCount = 0;
+let fpsTimer = performance.now();
+
+function render(now) {
+  requestAnimationFrame(render);
+  const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+  lastFrameTime = now;
+  const time = now / 1000;
+
+  // Smooth FPS counter & adaptive resolution booster
+  frameCount++;
+  if (now - fpsTimer >= 500) {
+    const fps = Math.round((frameCount * 1000) / (now - fpsTimer));
+    fpsEl.textContent = `${fps} FPS // SMOOTH RAYMARCH`;
+    if (fps < 52 && renderScale > 0.75) {
+      renderScale = Math.max(0.75, renderScale - 0.1);
+      resize();
+    }
+    frameCount = 0;
+    fpsTimer = now;
+  }
+
+  // Ocular micro-saccades
+  if (time > nextSaccade) {
+    saccadeTarget.x = (Math.random() - 0.5) * 0.035;
+    saccadeTarget.y = (Math.random() - 0.5) * 0.025;
+    nextSaccade = time + 0.18 + Math.random() * 0.6;
+  }
+  saccadeCur.x += (saccadeTarget.x - saccadeCur.x) * 0.35;
+  saccadeCur.y += (saccadeTarget.y - saccadeCur.y) * 0.35;
+
+  flashIntensity = Math.max(0, flashIntensity - dt * 1.4);
+
+  let stress = 0;
+  let zoom = 0;
+
+  if (gameState === 'PLAYING') {
+    elapsed = (now - startTime) / 1000;
+    const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+    const secs = (elapsed % 60).toFixed(2).padStart(5, '0');
+    timerEl.textContent = `${mins}:${secs}`;
+
+    // Trigger escalating 10-second challenge
+    if (!activeChallenge && elapsed >= nextChallengeTime) {
+      spawnChallenge();
+    }
+
+    // Update active challenge timer & heavy eyelid closing pressure
+    let challengeLidPenalty = 0;
+    if (activeChallenge) {
+      activeChallenge.timeLeft -= dt;
+      const pct = Math.max(0, (activeChallenge.timeLeft / activeChallenge.maxTime) * 100);
+      challengeFill.style.width = `${pct}%`;
+      // Eyelids visibly force shut as the challenge timer runs down
+      challengeLidPenalty = (1 - activeChallenge.timeLeft / activeChallenge.maxTime) * 38;
+      if (activeChallenge.timeLeft <= 0) {
+        triggerPlayerBlink(`FAILED WAVE ${waveNumber} REFLEX CHALLENGE.`);
+      }
+    }
+
+    // Drain tear film faster as waves increase
+    const drainRate = 2.2 + (waveNumber * 0.45);
+    moisture = Math.max(0, moisture - drainRate * dt);
+    moistureBar.style.width = `${moisture}%`;
+    moistureLabel.textContent = `TEAR FILM STABILITY: ${Math.ceil(moisture)}%`;
+    stress = Math.max(0, 1 - moisture / 100);
+
+    const blurAmount = Math.pow(stress, 2.2) * 5.5;
+    const redGlow = Math.pow(stress, 1.6) * 85;
+    dryOverlay.style.backdropFilter = `blur(${blurAmount}px)`;
+    dryOverlay.style.boxShadow = `inset 0 0 ${redGlow}px rgba(210, 20, 20, ${stress * 0.75})`;
+    moistureBar.style.backgroundColor = stress > 0.7 ? '#e63946' : '#a8dadc';
+
+    // Combine dry-eye droop + active challenge eyelid spasm
+    const baseDroop = stress > 0.5 ? ((stress - 0.5) / 0.5) * 14 + Math.sin(time * 48) * (stress * 2.2) : 0;
+    const totalLidHeight = Math.min(50, Math.max(0, baseDroop + challengeLidPenalty));
+    lidTop.style.height = `${totalLidHeight}%`;
+    lidBottom.style.height = `${totalLidHeight}%`;
+
+    zoom = Math.min(elapsed * 0.014, 0.82);
+    sound.update(stress);
+
+    statusEl.innerHTML = `OPPONENT: ELI<br>WAVE: ${waveNumber} // HR: ${Math.round(sound.bpm)} BPM`;
+
+    if (Math.floor(elapsed) > 0 && Math.floor(elapsed) % 8 === 0 && Math.floor(elapsed) !== lastTauntIndex) {
+      lastTauntIndex = Math.floor(elapsed);
+      subtitleEl.textContent = taunts[Math.floor(Math.random() * taunts.length)];
+      subtitleEl.style.opacity = 1;
+      setTimeout(() => { subtitleEl.style.opacity = 0; }, 3200);
+    }
+
+    if (useWebcam) processWebcam();
+
+    if (moisture <= 0) {
+      triggerPlayerBlink("YOUR EYES DRIED OUT AND FORCED SHUT.");
+    }
+    if (elapsed >= nextEliBlink) {
+      triggerPlayerWin();
+    }
+  }
+
+  gl.uniform2f(uRes, canvas.width, canvas.height);
+  gl.uniform1f(uTime, time);
+  gl.uniform1f(uStress, stress);
+  gl.uniform1f(uZoom, zoom);
+  gl.uniform2f(uSaccade, saccadeCur.x, saccadeCur.y);
+  gl.uniform1f(uEliBlink, eliBlinkAmt);
+  gl.uniform1f(uFlash, flashIntensity);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
